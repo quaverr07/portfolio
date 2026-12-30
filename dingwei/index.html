@@ -1,0 +1,33 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>造境手记 · Unity 游戏</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#0a1014;color:#f5f4ed;font:15px/1.7 "Microsoft Yahei",sans-serif}header{display:flex;justify-content:space-between;align-items:center;padding:0 4vw;height:54px}a,button{text-decoration:none;color:inherit;font:inherit;background:none;border:none;cursor:pointer}main{height:calc(100dvh - 54px);display:grid;place-items:center;position:relative}canvas{outline:0;display:block;width:min(100vw,calc((100dvh - 54px) * 16 / 9));height:auto;aspect-ratio:16/9}section{position:absolute;inset:0;background:linear-gradient(#0b101859,#080e15e0),var(--cover) center/cover;display:grid;place-content:center;text-align:center;padding:20px}section[hidden]{display:none}h1{font:700 clamp(30px,5vw,62px) serif;margin:18px}small{letter-spacing:.2em;color:#d6f7aa}progress{width:min(75vw,360px);height:9px;accent-color:#c6ef94;margin:auto}p{font-size:14px;color:#e2e9df}button:hover,a:hover{color:#c6ef94}#retry{border:1px solid white;padding:8px 24px;border-radius:28px;margin:auto}#msg{max-width:450px}
+</style>
+<header><a href="../#works">← 作品目录</a><span id="game"></span><button id="full">全屏 ↗</button></header>
+<main><canvas width="1280" height="720" tabindex="0" id="screenpad"></canvas><section id="loading"><small>UNITY　 /　WEBGL</small><h1 id="title"></h1><p id="msg">正在读取游戏…</p><progress id="progress" max="100" value="0"></progress><p>首次载入需要一些时间，建议使用电脑浏览器。</p><button id="retry" hidden onclick="location.reload()">重新载入</button></section></main>
+<script>
+const key='dw',label=key=='dw'?'定味':'东坡风物志',root='./'+key+'/'
+document.getElementById('title').textContent=game.textContent=document.title=label
+loading.style.setProperty('--cover','url('+(key=='dw'?11:6)+'.webp)')
+let instance
+full.onclick=()=>instance?instance.SetFullscreen(1):document.documentElement.requestFullscreen?.()
+async function start(){
+ const manifest=await (await fetch(root+'info.json')).json()
+ const script=document.createElement('script');script.src=root+'loader.js'
+ await new Promise((ok,fail)=>{script.onload=ok;script.onerror=fail;document.head.append(script)})
+ let total=0,cache={},queue=Object.values(manifest.files).flat()
+ async function next(){while(queue.length){let part=queue.shift(),r=await fetch(root+part);if(!r.ok)throw Error(part);let b=await r.blob();cache[part]=b;total+=b.size;progress.value=70*total/manifest.bytes;msg.textContent='载入游戏资源　'+Math.round(total/1048576)+' / '+Math.ceil(manifest.bytes/1048576)+' MB'}}
+ await Promise.all([next(),next(),next()])
+ msg.textContent='正在启动 Unity…'
+ const cfg={streamingAssetsUrl:new URL(root+'StreamingAssets',location.href).href,companyName:manifest.company,productName:label,productVersion:'1.0',devicePixelRatio:Math.min(1.5,window.devicePixelRatio)}
+ for(const [k,v] of Object.entries(manifest.files)){
+ const blob=new Blob(v.map(id=>cache[id]))
+ const type=k==='codeUrl'?'application/wasm':k==='frameworkUrl'?'text/javascript':'application/octet-stream'
+ const stream=blob.stream().pipeThrough(new DecompressionStream('gzip'))
+ const file=await new Response(stream,{headers:{'Content-Type':type}}).blob()
+ cfg[k]=URL.createObjectURL(file);for(let n of v)delete cache[n]}
+ instance=await createUnityInstance(screenpad,cfg,v=>{progress.value=70+30*v})
+ loading.hidden=true;screenpad.focus()
+}
+start().catch(e=>{console.error(e);msg.textContent='游戏未能启动。请在支持 WebGL 2 的新版桌面浏览器中重试。';retry.hidden=false})
+</script></html>
+
